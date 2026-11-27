@@ -136,9 +136,15 @@ class RfidNfcScanTest extends TestCase
             ->assertSet('lastResult.success', true)
             ->assertSet('lastResult.status', 'hadir')
             ->assertSet('lastResult.uid', '3D5D5AC3')
-            ->call('processScan', '3d:5d:5a:c3')
+            ->assertDispatched('nfc-scan-success')
+            ->set('manualUid', '3D5D5AC3')
+            ->call('submitManualUid')
             ->assertSet('lastResult.success', true)
-            ->assertSet('lastResult.status', 'pulang');
+            ->assertSet('lastResult.status', 'pulang')
+            ->assertDispatched('nfc-scan-success')
+            ->call('processScan', '00000000')
+            ->assertSet('lastResult.success', false)
+            ->assertNotDispatched('nfc-scan-success');
 
         $this->assertDatabaseHas('absensis', [
             'user_id' => $admin->id,

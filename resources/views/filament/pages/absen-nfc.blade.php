@@ -50,6 +50,34 @@
         .nfc-history-list { margin-top: .75rem; display: flex; flex-direction: column; gap: .5rem; }
         .nfc-history-item { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .65rem .85rem; border-radius: .65rem; border: 1px solid rgb(226 232 240); font-size: .85rem; }
         .dark .nfc-history-item { border-color: rgb(255 255 255 / .08); }
+        [x-cloak] { display: none !important; }
+        .nfc-modal-backdrop { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 1.25rem; background: rgb(15 23 42 / .55); backdrop-filter: blur(4px); }
+        .nfc-modal-sheet { position: relative; width: 100%; max-width: 390px; border-radius: 1.5rem; background: #f8fafc; padding: 2rem 1.35rem 1.35rem; text-align: center; box-shadow: 0 24px 60px rgb(15 23 42 / .28); overflow: hidden; animation: nfcSheetIn .18s ease-out; }
+        .dark .nfc-modal-sheet { background: rgb(24 24 27); border: 1px solid rgb(255 255 255 / .12); }
+        @keyframes nfcSheetIn { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        .nfc-modal-close { position: absolute; top: 1rem; right: 1rem; width: 2rem; height: 2rem; border-radius: 999px; border: none; background: transparent; color: rgb(148 163 184); font-size: 1.35rem; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .nfc-modal-close:hover { background: rgb(226 232 240 / .6); color: rgb(51 65 85); }
+        .dark .nfc-modal-close:hover { background: rgb(63 63 70); color: #fff; }
+        .nfc-check-circle { width: 4.5rem; height: 4.5rem; margin: 0 auto 1rem; border-radius: 999px; background: #43c567; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 25px rgb(67 197 103 / .35); animation: nfcCheckPop .26s cubic-bezier(.18,.89,.32,1.28); }
+        @keyframes nfcCheckPop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .nfc-modal-heading { font-size: 1.35rem; font-weight: 800; color: rgb(15 23 42); letter-spacing: -.01em; }
+        .dark .nfc-modal-heading { color: #fff; }
+        .nfc-modal-time { margin-top: .3rem; font-size: .82rem; font-weight: 500; color: rgb(148 163 184); }
+        .nfc-receipt-card { margin-top: 1.25rem; border-radius: 1rem; background: #fff; padding: 1.15rem 1rem; box-shadow: 0 6px 24px rgb(15 23 42 / .07); border: 1px solid rgb(226 232 240 / .85); }
+        .dark .nfc-receipt-card { background: rgb(39 39 42); border-color: rgb(255 255 255 / .08); }
+        .nfc-receipt-row + .nfc-receipt-row { margin-top: .8rem; }
+        .nfc-receipt-label { font-size: .74rem; font-weight: 500; color: rgb(148 163 184); }
+        .nfc-receipt-val { margin-top: .15rem; font-size: .98rem; font-weight: 700; color: rgb(15 23 42); word-break: break-word; }
+        .dark .nfc-receipt-val { color: #fff; }
+        .nfc-receipt-status { margin-top: .2rem; font-size: 1.35rem; font-weight: 900; letter-spacing: .02em; }
+        .nfc-receipt-status.hadir { color: #16a34a; }
+        .nfc-receipt-status.pulang { color: #2563eb; }
+        .dark .nfc-receipt-status.hadir { color: #4ade80; }
+        .dark .nfc-receipt-status.pulang { color: #60a5fa; }
+        .nfc-receipt-footer { margin-top: .95rem; padding-top: .7rem; border-top: 1px dashed rgb(226 232 240); font-size: .74rem; color: rgb(148 163 184); font-family: ui-monospace, SFMono-Regular, monospace; }
+        .dark .nfc-receipt-footer { border-top-color: rgb(63 63 70); }
+        .nfc-modal-progress { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: #43c567; transform-origin: left; animation: nfcShrink 5s linear forwards; }
+        @keyframes nfcShrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
         @media (max-width: 900px) { .nfc-grid { grid-template-columns: 1fr; } }
     </style>
 
@@ -229,7 +257,103 @@
         </div>
     @endif
 
+    {{-- Popup Sukses 2 Detik (untuk tap NFC maupun kirim manual) --}}
+    <div
+        wire:ignore
+        x-data="window.hmifNfcSuccessModal()"
+        x-on:nfc-scan-success.window="show($event.detail.entry ?? $event.detail)"
+        x-show="open"
+        x-cloak
+        class="nfc-modal-backdrop"
+        @click.self="close()"
+    >
+        <div class="nfc-modal-sheet" role="status" aria-live="polite">
+            <button type="button" class="nfc-modal-close" aria-label="Tutup" @click="close()">&times;</button>
+
+            <div class="nfc-check-circle">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+            </div>
+
+            <div class="nfc-modal-heading" x-text="heading"></div>
+            <div class="nfc-modal-time" x-text="entry?.scanned_date || ''"></div>
+
+            <div class="nfc-receipt-card">
+                <div class="nfc-receipt-row">
+                    <div class="nfc-receipt-label">Nama Anggota</div>
+                    <div class="nfc-receipt-val" x-text="entry?.nama || '-'"></div>
+                </div>
+
+                <div class="nfc-receipt-row">
+                    <div class="nfc-receipt-label">NIM &bull; Divisi</div>
+                    <div class="nfc-receipt-val" x-text="(entry?.nim || '-') + ' • ' + (entry?.divisi || '-')"></div>
+                </div>
+
+                <template x-if="entry?.kegiatan">
+                    <div class="nfc-receipt-row">
+                        <div class="nfc-receipt-label">Kegiatan</div>
+                        <div class="nfc-receipt-val" x-text="entry.kegiatan"></div>
+                    </div>
+                </template>
+
+                <div class="nfc-receipt-row">
+                    <div class="nfc-receipt-label">Status Absensi</div>
+                    <div
+                        class="nfc-receipt-status"
+                        :class="entry?.status === 'pulang' ? 'pulang' : 'hadir'"
+                        x-text="entry?.status === 'pulang' ? 'PULANG' : 'MASUK'"
+                    ></div>
+                </div>
+
+                <div class="nfc-receipt-footer" x-text="'UID • ' + (entry?.uid || '-')"></div>
+            </div>
+
+            <template x-for="k in (open ? [runKey] : [])" :key="k">
+                <div class="nfc-modal-progress"></div>
+            </template>
+        </div>
+    </div>
+
     <script>
+        window.hmifNfcSuccessModal = function () {
+            return {
+                open: false,
+                entry: null,
+                runKey: 0,
+                timer: null,
+
+                get heading() {
+                    if (!this.entry) return 'Absensi Berhasil!';
+                    return this.entry.status === 'pulang'
+                        ? 'Absen Pulang Berhasil!'
+                        : 'Absen Masuk Berhasil!';
+                },
+
+                show(entry) {
+                    if (!entry || !entry.success) return;
+                    if (this.timer) clearTimeout(this.timer);
+
+                    this.entry = entry;
+                    this.runKey++;
+                    this.open = true;
+
+                    this.timer = setTimeout(() => {
+                        this.open = false;
+                        this.timer = null;
+                    }, 5000);
+                },
+
+                close() {
+                    if (this.timer) {
+                        clearTimeout(this.timer);
+                        this.timer = null;
+                    }
+                    this.open = false;
+                },
+            };
+        };
+
         window.hmifNfcScanner = function ($wire) {
             return {
                 supported: false,

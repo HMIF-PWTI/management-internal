@@ -81,6 +81,7 @@ class AbsenNfc extends Page
         $result = $scanService->scan($cleanUid);
         $payload = $result['payload'];
 
+        $now = Carbon::now();
         $entry = [
             'success' => (bool) ($payload['success'] ?? false),
             'status' => (string) ($payload['status'] ?? 'error'),
@@ -92,12 +93,17 @@ class AbsenNfc extends Page
             'kegiatan' => $payload['kegiatan'] ?? null,
             'jam_masuk' => $payload['jam_masuk'] ?? null,
             'jam_keluar' => $payload['jam_keluar'] ?? null,
-            'scanned_at' => Carbon::now()->format('H:i:s'),
+            'scanned_at' => $now->format('H:i:s'),
+            'scanned_date' => $now->translatedFormat('d M Y') . ' • ' . $now->format('H.i') . ' WIB',
         ];
 
         $this->lastResult = $entry;
         array_unshift($this->recentScans, $entry);
         $this->recentScans = array_slice($this->recentScans, 0, 10);
+
+        if ($entry['success']) {
+            $this->dispatch('nfc-scan-success', entry: $entry);
+        }
 
         return $entry;
     }
