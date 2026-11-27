@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Kegiatan;
+use App\Models\User;
 use App\Services\RfidScanService;
 use Carbon\Carbon;
 use Filament\Pages\Page;
@@ -33,15 +34,16 @@ class AbsenNfc extends Page
 
     public static function canAccess(): bool
     {
-        /** @var \App\Models\User|null $user */
+        /** @var User|null $user */
         $user = Auth::user();
 
         if (! $user) {
             return false;
         }
 
-        return $user->canAccessFitur('rfid card')
-            || $user->canAccessFitur('Cek_Kartus');
+        $user->loadMissing('divisi');
+
+        return strtolower(trim((string) $user->divisi?->singkatan)) === 'superadmin';
     }
 
     /**

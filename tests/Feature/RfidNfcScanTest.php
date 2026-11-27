@@ -78,12 +78,12 @@ class RfidNfcScanTest extends TestCase
         $this->assertSame(4, CekKartu::count());
     }
 
-    public function test_regular_member_without_rfid_permission_cannot_access_absen_nfc(): void
+    public function test_non_superadmin_cannot_access_absen_nfc_or_lkmm(): void
     {
-        $divisi = Divisi::query()->create(['nama' => 'PWTI', 'singkatan' => 'PWTI']);
+        $divisi = Divisi::query()->create(['nama' => 'Pengembangan Aparatur Organisasi', 'singkatan' => 'PAO']);
         $member = User::query()->create([
-            'nama' => 'Member Biasa',
-            'email' => 'member@example.com',
+            'nama' => 'Member PAO',
+            'email' => 'pao@example.com',
             'nim' => '10122010',
             'password' => 'password',
             'id_divisi' => $divisi->id,
@@ -92,6 +92,10 @@ class RfidNfcScanTest extends TestCase
 
         $this->actingAs($member)
             ->get('/admin/absen-nfc')
+            ->assertForbidden();
+
+        $this->actingAs($member)
+            ->get('/admin/lkmm-pendaftarans')
             ->assertForbidden();
     }
 
@@ -121,6 +125,10 @@ class RfidNfcScanTest extends TestCase
             ->get('/admin/absen-nfc')
             ->assertOk()
             ->assertSee('Scanner NFC HP');
+
+        $this->actingAs($admin)
+            ->get('/admin/lkmm-pendaftarans')
+            ->assertOk();
 
         Livewire::actingAs($admin)
             ->test(AbsenNfc::class)

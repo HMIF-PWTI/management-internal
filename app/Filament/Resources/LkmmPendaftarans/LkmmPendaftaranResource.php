@@ -6,11 +6,14 @@ use App\Filament\Resources\LkmmPendaftarans\Pages\ListLkmmPendaftarans;
 use App\Filament\Resources\LkmmPendaftarans\Pages\ViewLkmmPendaftaran;
 use App\Filament\Resources\LkmmPendaftarans\Tables\LkmmPendaftaransTable;
 use App\Models\LkmmPendaftaran;
+use App\Models\User;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 class LkmmPendaftaranResource extends Resource
 {
@@ -44,6 +47,55 @@ class LkmmPendaftaranResource extends Resource
             'index' => ListLkmmPendaftarans::route('/'),
             'view'  => ViewLkmmPendaftaran::route('/{record}'),
         ];
+    }
+
+    public static function canAccess(): bool
+    {
+        return static::isSuperAdmin();
+    }
+
+    public static function canViewAny(): bool
+    {
+        return static::isSuperAdmin();
+    }
+
+    public static function canView(Model $record): bool
+    {
+        return static::isSuperAdmin();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::isSuperAdmin();
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::isSuperAdmin();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::isSuperAdmin();
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::isSuperAdmin();
+    }
+
+    private static function isSuperAdmin(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        if (! $user) {
+            return false;
+        }
+
+        $user->loadMissing('divisi');
+
+        return strtolower(trim((string) $user->divisi?->singkatan)) === 'superadmin';
     }
 }
 
