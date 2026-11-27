@@ -124,7 +124,8 @@ class RfidNfcScanTest extends TestCase
         $this->actingAs($admin)
             ->get('/admin/absen-nfc')
             ->assertOk()
-            ->assertSee('Scanner NFC HP');
+            ->assertSee('Scanner NFC HP')
+            ->assertSee('hmifNfcSettingsModal');
 
         $this->actingAs($admin)
             ->get('/admin/lkmm-pendaftarans')
@@ -137,13 +138,20 @@ class RfidNfcScanTest extends TestCase
             ->assertSet('lastResult.status', 'hadir')
             ->assertSet('lastResult.uid', '3D5D5AC3')
             ->assertDispatched('nfc-scan-success')
+            ->assertNotDispatched('nfc-scan-error')
             ->set('manualUid', '3D5D5AC3')
             ->call('submitManualUid')
             ->assertSet('lastResult.success', true)
             ->assertSet('lastResult.status', 'pulang')
             ->assertDispatched('nfc-scan-success')
+            ->assertNotDispatched('nfc-scan-error')
             ->call('processScan', '00000000')
             ->assertSet('lastResult.success', false)
+            ->assertDispatched('nfc-scan-error')
+            ->assertNotDispatched('nfc-scan-success')
+            ->call('processScan', '   ')
+            ->assertSet('lastResult.success', false)
+            ->assertDispatched('nfc-scan-error')
             ->assertNotDispatched('nfc-scan-success');
 
         $this->assertDatabaseHas('absensis', [

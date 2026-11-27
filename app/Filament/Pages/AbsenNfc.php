@@ -74,6 +74,7 @@ class AbsenNfc extends Page
             ];
 
             $this->lastResult = $entry;
+            $this->dispatch('nfc-scan-error', entry: $entry);
 
             return $entry;
         }
@@ -103,6 +104,8 @@ class AbsenNfc extends Page
 
         if ($entry['success']) {
             $this->dispatch('nfc-scan-success', entry: $entry);
+        } else {
+            $this->dispatch('nfc-scan-error', entry: $entry);
         }
 
         return $entry;

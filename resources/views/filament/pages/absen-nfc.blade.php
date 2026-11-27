@@ -78,6 +78,17 @@
         .dark .nfc-receipt-footer { border-top-color: rgb(63 63 70); }
         .nfc-modal-progress { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: #43c567; transform-origin: left; animation: nfcShrink 5s linear forwards; }
         @keyframes nfcShrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+        .nfc-warn-circle { width: 4.25rem; height: 4.25rem; margin: 0 auto 1rem; border-radius: 999px; background: #f59e0b; color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 25px rgb(245 158 11 / .32); animation: nfcCheckPop .26s cubic-bezier(.18,.89,.32,1.28); }
+        .nfc-warn-circle.is-error { background: #ef4444; box-shadow: 0 10px 25px rgb(239 68 68 / .32); }
+        .nfc-steps { text-align: left; margin-top: .25rem; padding-left: 1.15rem; font-size: .84rem; line-height: 1.5; color: rgb(51 65 85); list-style: decimal; }
+        .dark .nfc-steps { color: rgb(228 228 231); }
+        .nfc-steps li + li { margin-top: .4rem; }
+        .nfc-code-pill { margin-top: .85rem; padding: .5rem .7rem; border-radius: .6rem; background: rgb(241 245 249); border: 1px solid rgb(203 213 225); color: rgb(15 23 42); font-family: ui-monospace, SFMono-Regular, monospace; font-size: .78rem; word-break: break-all; user-select: all; text-align: center; }
+        .dark .nfc-code-pill { background: rgb(24 24 27); border-color: rgb(63 63 70); color: rgb(228 228 231); }
+        .nfc-modal-actions { margin-top: 1rem; display: flex; flex-direction: column; gap: .5rem; }
+        .nfc-modal-actions-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+        .nfc-modal-note { margin-top: .75rem; font-size: .75rem; line-height: 1.45; color: rgb(100 116 139); }
+        .dark .nfc-modal-note { color: rgb(161 161 170); }
         @media (max-width: 900px) { .nfc-grid { grid-template-columns: 1fr; } }
     </style>
 
@@ -105,6 +116,7 @@
                 wire:ignore
                 x-data="window.hmifNfcScanner($wire)"
                 x-init="init()"
+                x-on:nfc-retry-scan.window="startScan()"
             >
                 <div class="nfc-scan-box" :class="{ 'active': scanning }">
                     <div class="nfc-pulse" x-text="busy ? '...' : (scanning ? 'TAP' : 'NFC')"></div>
@@ -117,7 +129,7 @@
                             type="button"
                             class="nfc-btn nfc-btn-primary"
                             x-show="!scanning"
-                            :disabled="!supported || busy"
+                            :disabled="busy"
                             @click="startScan()"
                         >
                             Mulai Scan NFC
@@ -144,7 +156,7 @@
             </div>
 
             {{-- Fallback input UID manual / USB RFID keyboard reader --}}
-            <form class="nfc-manual" wire:submit="submitManualUid">
+            <form class="nfc-manual" wire:submit="submitManualUid" @submit="window.hmifNfcAudio.unlock()">
                 <label class="nfc-title" for="manual-uid-input" style="font-size:.88rem;">
                     Input UID Manual / Tes
                 </label>
@@ -160,7 +172,12 @@
                         placeholder="Contoh: 3D5D5AC3"
                         autocomplete="off"
                     />
-                    <button type="submit" class="nfc-btn nfc-btn-secondary" wire:loading.attr="disabled">
+                    <button
+                        type="submit"
+                        class="nfc-btn nfc-btn-secondary"
+                        wire:loading.attr="disabled"
+                        @click="window.hmifNfcAudio.unlock()"
+                    >
                         <span wire:loading.remove wire:target="submitManualUid">Kirim</span>
                         <span wire:loading wire:target="submitManualUid">...</span>
                     </button>
@@ -261,7 +278,8 @@
     <div
         wire:ignore
         x-data="window.hmifNfcSuccessModal()"
-        x-on:nfc-scan-success.window="show($event.detail.entry ?? $event.detail)"
+        x-on:nfc-scan-success.window="show($event.detail.entry ?? $event.detail); window.hmifNfcAudio.play(true)"
+        x-on:nfc-scan-error.window="window.hmifNfcAudio.play(false)"
         x-show="open"
         x-cloak
         class="nfc-modal-backdrop"
@@ -315,7 +333,146 @@
         </div>
     </div>
 
+    {{-- Popup Panduan & Akses Pengaturan NFC Chrome --}}
+    <div
+        wire:ignore
+        x-data="window.hmifNfcSettingsModal()"
+        x-on:nfc-access-blocked.window="openWith($event.detail)"
+        x-on:keydown.escape.window="close()"
+        x-show="open"
+        x-cloak
+        class="nfc-modal-backdrop"
+        @click.self="close()"
+    >
+        <div class="nfc-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="nfc-settings-modal-title">
+            <button type="button" class="nfc-modal-close" aria-label="Tutup" @click="close()">&times;</button>
+
+            <div class="nfc-warn-circle" :class="{ 'is-error': isError }">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+            </div>
+
+            <div id="nfc-settings-modal-title" class="nfc-modal-heading" x-text="title"></div>
+            <div class="nfc-modal-time" x-text="subtitle"></div>
+
+            <div class="nfc-receipt-card">
+                <ol class="nfc-steps">
+                    <template x-for="(step, idx) in steps" :key="idx">
+                        <li x-text="step"></li>
+                    </template>
+                </ol>
+
+                <template x-if="copyValue">
+                    <div class="nfc-code-pill" x-text="copyValue"></div>
+                </template>
+            </div>
+
+            <div class="nfc-modal-actions">
+                <button
+                    type="button"
+                    class="nfc-btn nfc-btn-primary"
+                    style="width:100%;"
+                    @click="copySettingLink()"
+                    x-text="copied ? 'Tersalin! Tempel di address bar Chrome' : copyLabel"
+                ></button>
+
+                <div class="nfc-modal-actions-row">
+                    <button type="button" class="nfc-btn nfc-btn-secondary" @click="retry()">
+                        Coba Scan Lagi
+                    </button>
+                    <button type="button" class="nfc-btn nfc-btn-secondary" @click="window.location.reload()">
+                        Muat Ulang
+                    </button>
+                </div>
+            </div>
+
+            <p class="nfc-modal-note">
+                Chrome memblokir website membuka <code>chrome://settings</code> otomatis &mdash; salin link di atas atau ketuk ikon gembok/pengaturan di kiri address bar.
+            </p>
+        </div>
+    </div>
+
     <script>
+        window.hmifNfcAudio = {
+            ctx: null,
+
+            getContext() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                return this.ctx;
+            },
+
+            unlock() {
+                try {
+                    const ctx = this.getContext();
+                    if (!ctx) return;
+
+                    if (ctx.state === 'suspended') {
+                        ctx.resume().catch(() => {});
+                    }
+
+                    // Putar buffer hening 1 sample agar autoplay policy Chrome Android terbuka untuk callback async.
+                    const buffer = ctx.createBuffer(1, 1, 22050);
+                    const source = ctx.createBufferSource();
+                    source.buffer = buffer;
+                    source.connect(ctx.destination);
+                    source.start(0);
+                } catch (_) {
+                    // Abaikan jika perangkat tidak mendukung Web Audio.
+                }
+            },
+
+            play(ok) {
+                try {
+                    const ctx = this.getContext();
+                    if (!ctx) return;
+
+                    const trigger = () => {
+                        const now = ctx.currentTime;
+                        const tone = (freq, startOffset, duration, peakGain, waveType = 'sine') => {
+                            const t = now + startOffset;
+                            const osc = ctx.createOscillator();
+                            const gain = ctx.createGain();
+                            osc.type = waveType;
+                            osc.frequency.value = freq;
+                            gain.gain.setValueAtTime(0.0001, t);
+                            gain.gain.linearRampToValueAtTime(peakGain, t + 0.012);
+                            gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+                            osc.connect(gain);
+                            gain.connect(ctx.destination);
+                            osc.start(t);
+                            osc.stop(t + duration);
+                        };
+
+                        if (ok) {
+                            tone(1318.5, 0, 0.14, 0.45, 'sine');
+                            tone(1760, 0.085, 0.34, 0.55, 'sine');
+                            navigator.vibrate?.(80);
+                        } else {
+                            tone(310, 0, 0.13, 0.45, 'triangle');
+                            tone(220, 0.16, 0.22, 0.5, 'triangle');
+                            navigator.vibrate?.([80, 60, 100]);
+                        }
+                    };
+
+                    if (ctx.state === 'suspended') {
+                        ctx.resume().then(trigger).catch(() => {});
+                    } else {
+                        trigger();
+                    }
+                } catch (_) {
+                    // Abaikan jika audio gagal diputar.
+                }
+            },
+        };
+
         window.hmifNfcSuccessModal = function () {
             return {
                 open: false,
@@ -354,6 +511,130 @@
             };
         };
 
+        window.hmifNfcSettingsModal = function () {
+            return {
+                open: false,
+                isError: false,
+                title: '',
+                subtitle: '',
+                steps: [],
+                copyValue: '',
+                copyLabel: '',
+                copied: false,
+                copyTimer: null,
+
+                openWith(detail) {
+                    this.copied = false;
+                    if (this.copyTimer) {
+                        clearTimeout(this.copyTimer);
+                        this.copyTimer = null;
+                    }
+
+                    const reason = detail?.reason || 'error';
+
+                    if (reason === 'denied') {
+                        this.isError = true;
+                        this.title = 'Akses NFC Diblokir Chrome';
+                        this.subtitle = 'Chrome belum mengizinkan situs ini mengakses NFC atau izin pernah ditolak.';
+                        this.steps = [
+                            'Ketuk ikon gembok / pengaturan di sisi kiri address bar Chrome.',
+                            'Buka menu Izin (Permissions) -> Perangkat NFC (NFC devices), lalu pilih Izinkan / Reset izin.',
+                            'Pastikan fitur NFC pada pengaturan HP Android juga sudah menyala.',
+                            'Atau salin link setting Chrome di bawah lalu buka di tab baru, kemudian tekan Muat Ulang.',
+                        ];
+                        this.copyValue = 'chrome://settings/content/nfc';
+                        this.copyLabel = 'Salin Link Setting NFC Chrome';
+                    } else if (reason === 'disabled') {
+                        this.isError = true;
+                        this.title = 'NFC HP Belum Aktif';
+                        this.subtitle = 'Perangkat belum menyalakan NFC atau tidak memiliki sensor NFC.';
+                        this.steps = [
+                            'Buka Quick Settings HP atau Pengaturan HP -> Koneksi -> aktifkan NFC.',
+                            'Pastikan izin NFC situs ini juga aktif di pengaturan Chrome.',
+                            'Setelah NFC aktif, tekan Coba Scan Lagi di bawah.',
+                        ];
+                        this.copyValue = 'chrome://settings/content/nfc';
+                        this.copyLabel = 'Salin Link Setting NFC Chrome';
+                    } else if (reason === 'insecure') {
+                        this.isError = false;
+                        this.title = 'Wajib Dibuka Lewat HTTPS';
+                        this.subtitle = 'Chrome memblokir akses NFC pada koneksi HTTP biasa.';
+                        this.steps = [
+                            'Salin link HTTPS di bawah lalu buka halaman ini lewat Chrome Android.',
+                            'Jika sedang tes lokal tanpa HTTPS, gunakan kolom Input UID Manual di halaman ini.',
+                        ];
+                        this.copyValue = window.location.href.replace(/^http:\/\//i, 'https://');
+                        this.copyLabel = 'Salin Link HTTPS';
+                    } else if (reason === 'unsupported') {
+                        this.isError = false;
+                        this.title = 'Browser Tidak Mendukung Web NFC';
+                        this.subtitle = 'Web NFC hanya jalan di Google Chrome pada HP Android.';
+                        this.steps = [
+                            'Salin link halaman ini dan buka langsung di aplikasi Google Chrome Android (bukan iPhone/Safari/Firefox/browser bawaan aplikasi).',
+                            'Pastikan NFC HP aktif, lalu tekan Mulai Scan NFC.',
+                        ];
+                        this.copyValue = window.location.href;
+                        this.copyLabel = 'Salin Link Halaman Ini';
+                    } else {
+                        this.isError = true;
+                        this.title = 'Gagal Memulai Scan NFC';
+                        this.subtitle = detail?.rawMessage || 'Chrome tidak dapat memulai pemindaian NFC.';
+                        this.steps = [
+                            'Pastikan NFC pada HP Android dalam keadaan aktif.',
+                            'Ketuk ikon gembok / pengaturan di kiri address bar Chrome lalu pastikan izin NFC diizinkan.',
+                            'Atau salin link setting NFC Chrome di bawah dan buka di tab baru.',
+                        ];
+                        this.copyValue = 'chrome://settings/content/nfc';
+                        this.copyLabel = 'Salin Link Setting NFC Chrome';
+                    }
+
+                    this.open = true;
+                },
+
+                async copySettingLink() {
+                    if (!this.copyValue) return;
+                    try {
+                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                            await navigator.clipboard.writeText(this.copyValue);
+                        } else {
+                            throw new Error('Clipboard unavailable');
+                        }
+                    } catch (_) {
+                        const ta = document.createElement('textarea');
+                        ta.value = this.copyValue;
+                        ta.setAttribute('readonly', '');
+                        ta.style.position = 'fixed';
+                        ta.style.opacity = '0';
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(ta);
+                    }
+
+                    this.copied = true;
+                    if (this.copyTimer) clearTimeout(this.copyTimer);
+                    this.copyTimer = setTimeout(() => {
+                        this.copied = false;
+                        this.copyTimer = null;
+                    }, 2500);
+                },
+
+                retry() {
+                    this.close();
+                    window.dispatchEvent(new CustomEvent('nfc-retry-scan'));
+                },
+
+                close() {
+                    if (this.copyTimer) {
+                        clearTimeout(this.copyTimer);
+                        this.copyTimer = null;
+                    }
+                    this.copied = false;
+                    this.open = false;
+                },
+            };
+        };
+
         window.hmifNfcScanner = function ($wire) {
             return {
                 supported: false,
@@ -366,7 +647,6 @@
                 abortController: null,
                 lastUid: null,
                 lastTapAt: 0,
-                audioCtx: null,
 
                 init() {
                     if (!window.isSecureContext) {
@@ -392,36 +672,26 @@
                     this.statusDesc = 'Tekan "Mulai Scan NFC" lalu tempelkan kartu ke belakang HP.';
                 },
 
-                beep(ok) {
-                    try {
-                        this.audioCtx = this.audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-                        const playTone = (freq, startOffset, duration) => {
-                            const osc = this.audioCtx.createOscillator();
-                            const gain = this.audioCtx.createGain();
-                            osc.type = 'sine';
-                            osc.frequency.value = freq;
-                            gain.gain.value = 0.12;
-                            osc.connect(gain);
-                            gain.connect(this.audioCtx.destination);
-                            osc.start(this.audioCtx.currentTime + startOffset);
-                            osc.stop(this.audioCtx.currentTime + startOffset + duration);
-                        };
-
-                        if (ok) {
-                            playTone(920, 0, 0.12);
-                            navigator.vibrate?.(80);
-                        } else {
-                            playTone(340, 0, 0.11);
-                            playTone(280, 0.16, 0.14);
-                            navigator.vibrate?.([70, 60, 70]);
-                        }
-                    } catch (_) {
-                        // Abaikan jika audio diblokir oleh kebijakan autoplay browser.
-                    }
-                },
-
                 async startScan() {
-                    if (!this.supported || this.scanning) return;
+                    if (this.scanning || this.busy) return;
+
+                    window.hmifNfcAudio.unlock();
+
+                    if (!window.isSecureContext) {
+                        window.hmifNfcAudio.play(false);
+                        window.dispatchEvent(new CustomEvent('nfc-access-blocked', {
+                            detail: { reason: 'insecure' },
+                        }));
+                        return;
+                    }
+
+                    if (!('NDEFReader' in window)) {
+                        window.hmifNfcAudio.play(false);
+                        window.dispatchEvent(new CustomEvent('nfc-access-blocked', {
+                            detail: { reason: 'unsupported' },
+                        }));
+                        return;
+                    }
 
                     this.noticeMessage = '';
                     this.abortController = new AbortController();
@@ -435,7 +705,7 @@
                         this.statusDesc = 'Tempelkan kartu RFID/NFC ke sensor NFC HP Anda.';
 
                         reader.addEventListener('readingerror', () => {
-                            this.beep(false);
+                            window.hmifNfcAudio.play(false);
                             this.noticeType = 'error';
                             this.noticeMessage = 'Kartu terdeteksi, tetapi gagal dibaca oleh Web NFC. Kemungkinan kartu MIFARE Classic belum berformat NDEF atau chip NFC HP tidak mendukung MIFARE Classic.';
                         });
@@ -445,7 +715,7 @@
                             const now = Date.now();
 
                             if (!uid) {
-                                this.beep(false);
+                                window.hmifNfcAudio.play(false);
                                 this.noticeType = 'error';
                                 this.noticeMessage = 'Kartu terbaca tetapi UID (serialNumber) kosong.';
                                 return;
@@ -463,10 +733,9 @@
                             this.statusTitle = 'Memproses UID ' + uid + '...';
 
                             try {
-                                const res = await $wire.processScan(uid);
-                                this.beep(Boolean(res && res.success));
+                                await $wire.processScan(uid);
                             } catch (err) {
-                                this.beep(false);
+                                window.hmifNfcAudio.play(false);
                                 this.noticeType = 'error';
                                 this.noticeMessage = 'Gagal mengirim data absensi ke server. Periksa koneksi internet.';
                             } finally {
@@ -478,12 +747,25 @@
                         });
                     } catch (err) {
                         this.scanning = false;
+                        if (err && err.name === 'AbortError') return;
+
+                        window.hmifNfcAudio.play(false);
                         this.noticeType = 'error';
-                        if (err && err.name === 'NotAllowedError') {
+
+                        let reason = 'error';
+                        if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
+                            reason = 'denied';
                             this.noticeMessage = 'Izin NFC ditolak. Aktifkan NFC di HP dan izinkan akses NFC di browser.';
+                        } else if (err && (err.name === 'NotSupportedError' || err.name === 'NotReadableError')) {
+                            reason = 'disabled';
+                            this.noticeMessage = 'NFC pada HP belum aktif atau perangkat tidak mendukung pembacaan NFC.';
                         } else {
                             this.noticeMessage = 'Gagal memulai scanner NFC: ' + (err?.message || err);
                         }
+
+                        window.dispatchEvent(new CustomEvent('nfc-access-blocked', {
+                            detail: { reason, rawMessage: err?.message || '' },
+                        }));
                     }
                 },
 
