@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\AbsenNfc;
+use App\Filament\Resources\Absensis\Pages\ListAbsensis;
 use App\Models\Absensi;
 use App\Models\CekKartu;
 use App\Models\Divisi;
@@ -158,5 +159,65 @@ class RfidNfcScanTest extends TestCase
             'user_id' => $admin->id,
             'status' => 'pulang',
         ]);
+    }
+
+    public function test_absensi_table_sorts_newest_date_first_and_earliest_checkin_first(): void
+    {
+        $superadminDivisi = Divisi::query()->create(['nama' => 'Super Admin', 'singkatan' => 'superadmin']);
+        $admin = User::query()->create([
+            'nama' => 'Admin Absen',
+            'email' => 'admin-sort@example.com',
+            'nim' => '10122077',
+            'password' => 'password',
+            'id_divisi' => $superadminDivisi->id,
+            'status_keanggotaan' => 'aktif',
+        ]);
+
+        $card = RfidCard::query()->create([
+            'uid' => 'AABBCCDD',
+            'nim' => $admin->nim,
+            'nama' => $admin->nama,
+            'divisi_id' => $superadminDivisi->id,
+            'is_active' => true,
+        ]);
+
+        $cekKartu = CekKartu::query()->create([
+            'uid' => $card->uid,
+            'rfid_card_id' => $card->id,
+            'user_id' => $admin->id,
+            'status' => 'valid',
+            'scanned_at' => now(),
+        ]);
+
+        $yesterday = Absensi::query()->create([
+            'cek_kartu_id' => $cekKartu->id,
+            'rfid_card_id' => $card->id,
+            'user_id' => $admin->id,
+            'tanggal' => '2026-11-18',
+            'jam_masuk' => '08:00:00',
+            'status' => 'hadir',
+        ]);
+
+        $todayLate = Absensi::query()->create([
+            'cek_kartu_id' => $cekKartu->id,
+            'rfid_card_id' => $card->id,
+            'user_id' => $admin->id,
+            'tanggal' => '2026-11-27',
+            'jam_masuk' => '16:20:00',
+            'status' => 'hadir',
+        ]);
+
+        $todayEarly = Absensi::query()->create([
+            'cek_kartu_id' => $cekKartu->id,
+            'rfid_card_id' => $card->id,
+            'user_id' => $admin->id,
+            'tanggal' => '2026-11-27',
+            'jam_masuk' => '16:10:00',
+            'status' => 'hadir',
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(ListAbsensis::class)
+            ->assertCanSeeTableRecords([$todayEarly, $todayLate, $yesterday], inOrder: true);
     }
 }

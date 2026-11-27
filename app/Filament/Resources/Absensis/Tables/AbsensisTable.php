@@ -37,6 +37,11 @@ class AbsensisTable
                     });
                 }
             })
+            ->defaultSort(fn (Builder $query): Builder => $query
+                ->orderByDesc('tanggal')
+                ->orderBy('jam_masuk', 'asc')
+                ->orderBy('id', 'asc')
+            )
             ->columns([
                 TextColumn::make('nama')
                     ->label('Nama')
@@ -79,10 +84,12 @@ class AbsensisTable
 
                 TextColumn::make('tanggal')
                     ->label('Tanggal')
-                    ->date(),
+                    ->date()
+                    ->sortable(),
 
                 TextColumn::make('jam_masuk')
-                    ->label('Jam Masuk'),
+                    ->label('Jam Masuk')
+                    ->sortable(),
 
                 TextColumn::make('jam_keluar')
                     ->label('Jam Keluar')
@@ -118,7 +125,11 @@ class AbsensisTable
                             });
                         }
 
-                        $absensis = $query->get();
+                        $absensis = $query
+                            ->orderByDesc('tanggal')
+                            ->orderBy('jam_masuk', 'asc')
+                            ->orderBy('id', 'asc')
+                            ->get();
 
                         $pdf = Pdf::loadView('pdf.absensi', [
                             'absensis' => $absensis,
