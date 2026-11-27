@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\KegiatanController;
 use App\Http\Controllers\Api\LapakKwuController;
 use App\Http\Controllers\Api\LkmmPendaftaranController;
 use App\Http\Controllers\Api\RfidScanController;
+use App\Http\Controllers\Api\RfidWifiConfigController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json([
@@ -15,6 +16,8 @@ Route::get('/health', fn () => response()->json([
 ]));
 
 Route::post('/rfid/scan', [RfidScanController::class, 'scan'])
+    ->middleware(['rfid.api.key', 'throttle:30,1']);
+Route::get('/rfid/wifi-config', [RfidWifiConfigController::class, 'index'])
     ->middleware(['rfid.api.key', 'throttle:30,1']);
 Route::get('/lapak-kwu', [LapakKwuController::class, 'index']);
 Route::get('/lapak-kwu/{id}', [LapakKwuController::class, 'show']);
